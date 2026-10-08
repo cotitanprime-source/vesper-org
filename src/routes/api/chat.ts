@@ -1,0 +1,133 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createClient } from "@supabase/supabase-js";
+import { convertToModelMessages, type UIMessage } from "ai";
+import type { Database } from "@/integrations/supabase/types";
+
+const SYSTEM = `You are Vesper, a calm, sharp and helpful AI assistant. Answer clearly and concisely, using markdown when it helps.`;
+
+function json(status: number, error: string) {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function textOf(m: UIMessage) {
+  return m.parts
+    .map((p) => (p.type === "text" ? p.text : ""))
+    .join(" ")
+    .trim();
+}
+
+export const Route = createFileRoute("/api/chat")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const url = process.env["SUPABASE_URL"];
+        const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+        const apiKey = process.env["LOVABLE_API_KEY"];
+        if (!url || !key || !apiKey) return json(500, "Server is not configured.");
+
+        const auth = request.headers.get("authorization") ?? "";
+        const token = auth.replace(/^Bearer\s+/i, "");
+        if (!token) return json(401, "Please sign in.");
+
+        const supabase = createClient<Database>(url, key, {
+          auth: { persistSession: false, autoRefreshToken: false },
+          global: {
+            fetch: (input, init) => {
+              const h = new Headers(init?.headers);
+              h.set("apikey", key);
+              h.set("Authorization", `Bearer ${token}`);
+              return fetch(input, { ...init, headers: h });
+            },
+          },
+        });
+        const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+        if (userErr || !userData.user) return json(401, "Please sign in.");
+        const userId = userData.user.id;
+
+        let body: { messages?: UIMessage[]; threadId?: string };
+        try {
+          body = await request.json();
+        } catch {
+          return json(400, "Invalid request.");
+        }
+        const messages = Array.isArray(body.messages) ? body.messages : [];
+        const threadId = typeof body.threadId === "string" ? body.threadId : "";
+        if (!threadId || messages.length === 0) return json(400, "Invalid request.");
+
+        const { data: thread, error: tErr } = await supabase
+          .from("threads")
+          .select("id, title")
+          .eq("id", threadId)
+          .maybeSingle();
+        if (tErr) return json(500, "Could not load this chat.");
+        if (!thread) return json(404, "Chat not found.");
+
+        const last = messages[messages.length - 1];
+        if (last.role === "user") {
+          const { error } = await supabase.from("messages").upsert(
+            {
+              thread_id: threadId,
+              user_id: userId,
+              message_id: last.id,
+              role: "user",
+              parts: last.parts as never,
+            },
+            { onConflict: "thread_id,message_id", ignoreDuplicates: true },
+          );
+          if (error) {
+            console.error("save user message", error);
+            return json(500, "Could not save your message.");
+          }
+          const patch: { updated_at: string; title?: string } = {
+            updated_at: new Date().toISOString(),
+          };
+          if (thread.title === "New chat") {
+            const t = textOf(last);
+            if (t) patch.title = t.length > 60 ? `${t.slice(0, 57)}…` : t;
+          }
+          await supabase.from("threads").update(patch).eq("id", threadId);
+        }
+
+        const { createResponsesCall } = await import("@/lib/ai/responses.server");
+        const { withLovableAiGatewayRunIdHeader } = await import("@/lib/ai/run-id.server");
+        const { result, runIdFetch } = createResponsesCall(
+          request,
+          { baseURL: "https://ai.gateway.lovable.dev/v1", apiKey, model: "openai/gpt-6-astra" },
+          await convertToModelMessages(messages),
+          SYSTEM,
+        );
+
+        const response = result.toUIMessageStreamResponse({
+          originalMessages: messages,
+          sendReasoning: true,
+          generateMessageId: () => crypto.randomUUID(),
+          onError: (err) => {
+            console.error("chat stream error", err);
+            const msg = String((err as { message?: string })?.message ?? "");
+            if (msg.includes("402")) return "AI credits are used up. Please add credits to keep chatting.";
+            if (msg.includes("429")) return "Too many requests right now. Please wait a moment and try again.";
+            return "Vesper couldn't answer just now. Please try again.";
+          },
+          onFinish: async ({ responseMessage }) => {
+            if (!responseMessage || responseMessage.parts.length === 0) return;
+            const { error } = await supabase.from("messages").upsert(
+              {
+                thread_id: threadId,
+                user_id: userId,
+                message_id: responseMessage.id,
+                role: "assistant",
+                parts: responseMessage.parts as never,
+              },
+              { onConflict: "thread_id,message_id" },
+            );
+            if (error) console.error("save assistant message", error);
+          },
+        });
+        return withLovableAiGatewayRunIdHeader(response, runIdFetch);
+      },
+    },
+  },
+});
