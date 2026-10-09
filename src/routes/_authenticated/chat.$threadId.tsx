@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { extractProject } from "@/lib/project";
+import { ProjectPanel } from "@/components/ProjectPanel";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getThreadMessages } from "@/lib/chat.functions";
@@ -47,7 +49,7 @@ function ThreadPage() {
   return <ChatWindow key={threadId} threadId={threadId} />;
 }
 
-const SUGGESTIONS = ["Plan a quiet weekend in the mountains", "Explain black holes simply", "Help me write a polite follow-up email"];
+const SUGGESTIONS = ["Build a landing page for my bakery", "Make a snake game", "Create a Minecraft plugin that gives a diamond on join"];
 
 function ChatWindow({ threadId }: { threadId: string }) {
   const qc = useQueryClient();
@@ -87,6 +89,29 @@ function ChatWindow({ threadId }: { threadId: string }) {
   });
 
   const busy = status === "submitted" || status === "streaming";
+  const [view, setView] = useState<"chat" | "preview">("chat");
+  const touch = useRef<{ x: number; y: number } | null>(null);
+
+  const { project, title } = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m?.role !== "assistant") continue;
+      const text = m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n");
+      const found = extractProject(text);
+      if (found) {
+        const prev = messages[i - 1];
+        const t = prev ? prev.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").slice(0, 80) : "";
+        return { project: found, title: t };
+      }
+    }
+    return { project: null, title: "" };
+  }, [messages]);
+
+  const lastProjectRef = useRef(project);
+  useEffect(() => {
+    if (!busy && project && project !== lastProjectRef.current && lastProjectRef.current !== undefined) setView("preview");
+    if (!busy) lastProjectRef.current = project;
+  }, [busy, project]);
 
   useEffect(() => {
     if (!busy) textareaRef.current?.focus();
@@ -110,6 +135,38 @@ function ChatWindow({ threadId }: { threadId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex justify-center gap-1 border-b p-1.5">
+        {(["chat", "preview"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={`rounded-full px-4 py-1 text-sm capitalize transition-colors ${view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          if (t) touch.current = { x: t.clientX, y: t.clientY };
+        }}
+        onTouchEnd={(e) => {
+          const s = touch.current;
+          const t = e.changedTouches[0];
+          touch.current = null;
+          if (!s || !t) return;
+          const dx = t.clientX - s.x;
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.5) setView(dx < 0 ? "preview" : "chat");
+        }}
+      >
+        <div
+          className="flex h-full w-[200%] transition-transform duration-300"
+          style={{ transform: view === "preview" ? "translateX(-50%)" : "translateX(0)" }}
+        >
+          <div className="flex h-full w-1/2 min-w-0 flex-col">
       <Conversation className="min-h-0 flex-1">
         <ConversationContent className="mx-auto w-full max-w-3xl px-4 py-8">
           {messages.length === 0 ? (
@@ -175,7 +232,13 @@ function ChatWindow({ threadId }: { threadId: string }) {
             <PromptInputSubmit status={status} onStop={stop} />
           </PromptInputFooter>
         </PromptInput>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Vesper can make mistakes. Check important info.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">Swipe left to see your project.</p>
+      </div>
+          </div>
+          <div className="h-full w-1/2 min-w-0">
+            <ProjectPanel project={project} threadId={threadId} title={title} onChat={() => setView("chat")} />
+          </div>
+        </div>
       </div>
     </div>
   );
