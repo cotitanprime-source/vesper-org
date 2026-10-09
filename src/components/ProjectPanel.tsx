@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Input } from "@/components/ui/input";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, Globe, MessageSquare, Copy, FileCode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { publishSite } from "@/lib/sites.functions";
+import { getPublishedSlug, publishSite } from "@/lib/sites.functions";
 import type { Project } from "@/lib/project";
 
 export function ProjectPanel({
@@ -19,13 +20,39 @@ export function ProjectPanel({
 }) {
   const publish = useServerFn(publishSite);
   const [busy, setBusy] = useState(false);
+  const getSlug = useServerFn(getPublishedSlug);
   const [link, setLink] = useState<string | null>(null);
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    getSlug({ data: { threadId } })
+      .then(({ slug }) => {
+        if (slug) {
+          setName(slug);
+          setLink(`${window.location.origin}/site/${slug}`);
+        }
+      })
+      .catch(() => {});
+  }, [threadId, getSlug]);
+
+  const cleanName = name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").slice(0, 40);
+  const nameOk = cleanName === "" || /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(cleanName);
 
   async function doPublish() {
     if (project?.kind !== "web") return;
     setBusy(true);
     try {
-      const { slug } = await publish({ data: { threadId, title, html: project.html } });
+      if (!nameOk) {
+        toast.error("Name must be 3–40 letters, numbers or dashes.");
+        return;
+      }
+      const res = await publish({ data: { threadId, title, html: project.html, ...(cleanName ? { slug: cleanName } : {}) } });
+      if (res.taken || !res.slug) {
+        toast.error("That name is already taken. Try another.");
+        return;
+      }
+      const slug = res.slug;
+      setName(slug);
       const url = `${window.location.origin}/site/${slug}`;
       setLink(url);
       await navigator.clipboard?.writeText(url).catch(() => {});
@@ -83,10 +110,25 @@ export function ProjectPanel({
           </div>
         )}
       </div>
-      {link && (
-        <div className="flex items-center gap-2 border-t px-3 py-2 text-xs">
-          <a href={link} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-primary underline">{link}</a>
-          <Button size="sm" variant="ghost" onClick={() => navigator.clipboard?.writeText(link)} aria-label="Copy link"><Copy /></Button>
+      {project?.kind === "web" && (
+        <div className="space-y-1 border-t px-3 py-2">
+          <div className="flex items-center rounded-md border bg-card text-sm">
+            <span className="pl-3 text-muted-foreground">/site/</span>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="your-site-name"
+              aria-label="Site link name"
+              className="border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
+            />
+          </div>
+          {!nameOk && <p className="text-xs text-destructive">3–40 letters, numbers or dashes.</p>}
+          {link && (
+            <div className="flex items-center gap-2 text-xs">
+              <a href={link} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-primary underline">{link}</a>
+              <Button size="sm" variant="ghost" onClick={() => navigator.clipboard?.writeText(link)} aria-label="Copy link"><Copy /></Button>
+            </div>
+          )}
         </div>
       )}
       <div className="grid grid-cols-2 gap-2 border-t p-3">
