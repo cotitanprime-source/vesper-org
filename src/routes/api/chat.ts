@@ -65,7 +65,7 @@ export const Route = createFileRoute("/api/chat")({
         if (tErr) return json(500, "Could not load this chat.");
         if (!thread) return json(404, "Chat not found.");
 
-        const last = messages[messages.length - 1];
+        const last = messages[messages.length - 1]!;
         if (last.role === "user") {
           const { error } = await supabase.from("messages").upsert(
             {
