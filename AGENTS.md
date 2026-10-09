@@ -8,3 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Rules
+- AI replies carry projects as fenced code blocks (html page, or `lang:path` files for plugins) parsed by src/lib/project.ts — keep the system prompt in src/routes/api/chat.ts and the parser in sync.
+- Published sites are served raw from /site/$slug via a public server route reading published_sites — so they look like a standalone website.
