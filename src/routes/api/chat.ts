@@ -3,7 +3,18 @@ import { createClient } from "@supabase/supabase-js";
 import { convertToModelMessages, type UIMessage } from "ai";
 import type { Database } from "@/integrations/supabase/types";
 
-const SYSTEM = `You are Vesper, a calm, sharp and helpful AI assistant. Answer clearly and concisely, using markdown when it helps.`;
+const SYSTEM = `You are Vesper, an AI builder. You chat helpfully and you build things.
+
+When the user asks for a website, web app or browser game:
+- Reply with one short sentence, then ONE complete self-contained file in a fenced block tagged \`\`\`html (start with <!DOCTYPE html>).
+- Put all CSS in <style> and all JS in <script>. You may use CDN links (e.g. Tailwind CDN). Make it beautiful, responsive and mobile friendly.
+- When asked to change it, always return the FULL updated file again.
+
+When the user asks for a Minecraft plugin (Spigot/Paper, Java 17):
+- Give every file in its own fenced block with the path after a colon, like \`\`\`java:src/main/java/com/example/myplugin/MyPlugin.java, \`\`\`yaml:src/main/resources/plugin.yml and \`\`\`xml:pom.xml.
+- Always include pom.xml, plugin.yml and all Java classes, then a few lines on how to build it.
+
+Otherwise answer clearly and concisely with markdown.`;
 
 function json(status: number, error: string) {
   return new Response(JSON.stringify({ error }), {
