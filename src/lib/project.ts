@@ -21,3 +21,12 @@ export function extractProject(text: string): Project | null {
   if (htmlFile) return { kind: "web", html: htmlFile.content };
   return html ? { kind: "web", html } : null;
 }
+
+/** Removes code blocks (finished or still streaming) so chat shows only the words. */
+export function stripCode(text: string): { text: string; hadCode: boolean; building: boolean } {
+  const done = text.replace(/```[^\n]*\n[\s\S]*?```/g, "");
+  const open = done.indexOf("```");
+  const building = open !== -1;
+  const clean = (building ? done.slice(0, open) : done).replace(/\n{3,}/g, "\n\n").trim();
+  return { text: clean, hadCode: done !== text || building, building };
+}

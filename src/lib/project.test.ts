@@ -15,3 +15,13 @@ describe("extractProject", () => {
     expect(extractProject("Hello there")).toBeNull();
   });
 });
+
+import { stripCode } from "./project";
+describe("stripCode", () => {
+  it("hides finished code blocks", () => {
+    expect(stripCode("Done!\n```html\n<html></html>\n```\nEnjoy")).toEqual({ text: "Done!\n\nEnjoy", hadCode: true, building: false });
+  });
+  it("hides a code block that is still being written", () => {
+    expect(stripCode("Building\n```java:A.java\nclass A")).toEqual({ text: "Building", hadCode: true, building: true });
+  });
+});
