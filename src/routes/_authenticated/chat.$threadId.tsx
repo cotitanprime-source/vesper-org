@@ -3,7 +3,7 @@ import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { extractProject } from "@/lib/project";
+import { extractProject, stripCode } from "@/lib/project";
 import { ProjectPanel } from "@/components/ProjectPanel";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -199,7 +199,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
                   {m.parts.map((p, i) => {
                     if (p.type === "text")
                       return m.role === "assistant" ? (
-                        <MessageResponse key={i}>{p.text}</MessageResponse>
+                        <AssistantText key={i} text={p.text} onOpen={() => setView("preview")} />
                       ) : (
                         <p key={i} className="whitespace-pre-wrap">{p.text}</p>
                       );
@@ -240,6 +240,29 @@ function ChatWindow({ threadId }: { threadId: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AssistantText({ text, onOpen }: { text: string; onOpen: () => void }) {
+  const { text: clean, hadCode, building } = stripCode(text);
+  return (
+    <div className="space-y-3">
+      {clean && <MessageResponse>{clean}</MessageResponse>}
+      {hadCode &&
+        (building ? (
+          <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+            <Shimmer>Building your project…</Shimmer>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="w-full rounded-xl border bg-card px-4 py-3 text-left text-sm transition-colors hover:border-primary"
+          >
+            ✓ Project ready — <span className="text-primary">open preview</span>
+          </button>
+        ))}
     </div>
   );
 }
