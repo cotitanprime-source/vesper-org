@@ -1,9 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export type ThreadSummary = { id: string; title: string; updated_at: string };
-export type StoredMessage = { id: string; role: "user" | "assistant" | "system"; parts: unknown[] };
+export type StoredMessage = { id: string; role: "user" | "assistant" | "system"; parts: any[] };
 
 export const listThreads = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
