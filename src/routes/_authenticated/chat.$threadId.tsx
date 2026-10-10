@@ -5,6 +5,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { extractProject, stripCode } from "@/lib/project";
 import { ProjectPanel } from "@/components/ProjectPanel";
+import { BuildProgress } from "@/components/BuildProgress";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getThreadMessages } from "@/lib/chat.functions";
@@ -251,9 +252,7 @@ function AssistantText({ text, onOpen }: { text: string; onOpen: () => void }) {
       {clean && <MessageResponse>{clean}</MessageResponse>}
       {hadCode &&
         (building ? (
-          <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-            <Shimmer>Building your project…</Shimmer>
-          </div>
+          <BuildProgress text={text} building />
         ) : (
           <button
             type="button"
