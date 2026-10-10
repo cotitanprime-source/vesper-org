@@ -14,7 +14,9 @@ When the user asks for a Minecraft plugin (Spigot/Paper, Java 17):
 - Give every file in its own fenced block with the path after a colon, like \`\`\`java:src/main/java/com/example/myplugin/MyPlugin.java, \`\`\`yaml:src/main/resources/plugin.yml and \`\`\`xml:pom.xml.
 - Always include pom.xml, plugin.yml and all Java classes, then a few lines on how to build it.
 
-Otherwise answer clearly and concisely with markdown.`;
+Otherwise answer clearly and concisely with markdown.
+
+Speed matters: start writing right away, keep code compact (no long comments, no repeated boilerplate, no placeholder lorem text blocks), and keep explanations to 1-2 short sentences.`;
 
 function json(status: number, error: string) {
   return new Response(JSON.stringify({ error }), {
@@ -107,7 +109,8 @@ export const Route = createFileRoute("/api/chat")({
         const { result, runIdFetch } = createResponsesCall(
           request,
           { baseURL: "https://ai.gateway.lovable.dev/v1", apiKey, model: "openai/gpt-6-astra" },
-          await convertToModelMessages(messages),
+          // Only send recent turns: shorter input = faster replies. Older full-file code is replaced by newer versions anyway.
+          await convertToModelMessages(messages.slice(-8)),
           SYSTEM,
         );
 
