@@ -272,9 +272,43 @@ function ChatWindow({ threadId }: { threadId: string }) {
       </Conversation>
 
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">
-        <PromptInput onSubmit={submit} className="rounded-2xl bg-card">
-          <PromptInputTextarea ref={textareaRef} autoFocus placeholder="Message Vesper…" />
-          <PromptInputFooter className="justify-end">
+        <PromptInput
+          onSubmit={submit}
+          className="rounded-2xl bg-card"
+          accept="image/*"
+          multiple
+          maxFiles={5}
+          maxFileSize={8 * 1024 * 1024}
+          onError={(e) => toast.error(e.message)}
+        >
+          <AttachmentChips />
+          <PromptInputTextarea
+            ref={textareaRef}
+            autoFocus
+            placeholder={mode ? `Describe your ${MODES[mode].label.toLowerCase()}…` : "Message Vesper…"}
+          />
+          <PromptInputFooter className="justify-between">
+            <div className="flex items-center gap-1">
+              <PromptInputActionMenu>
+                <PromptInputActionMenuTrigger aria-label="More options" />
+                <PromptInputActionMenuContent>
+                  <PromptInputActionAddAttachments label="Upload files" />
+                  {(Object.keys(MODES) as (keyof typeof MODES)[]).map((k) => {
+                    const M = MODES[k];
+                    return (
+                      <PromptInputActionMenuItem key={k} onSelect={() => { setMode(k); textareaRef.current?.focus(); }}>
+                        <M.icon className="mr-2 size-4" /> {M.label}
+                      </PromptInputActionMenuItem>
+                    );
+                  })}
+                </PromptInputActionMenuContent>
+              </PromptInputActionMenu>
+              {mode && (
+                <button type="button" onClick={() => setMode(null)} className="flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs text-primary">
+                  {MODES[mode].label} <X className="size-3" />
+                </button>
+              )}
+            </div>
             <PromptInputSubmit status={status} onStop={stop} />
           </PromptInputFooter>
         </PromptInput>
