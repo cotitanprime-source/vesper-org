@@ -22,8 +22,43 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
+  PromptInputActionMenu,
+  PromptInputActionMenuTrigger,
+  PromptInputActionMenuContent,
+  PromptInputActionMenuItem,
+  PromptInputActionAddAttachments,
+  usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
+import { Blocks, Globe, AppWindow, X, FileText } from "lucide-react";
+
+type Mode = "plugin" | "website" | "app" | null;
+const MODES = {
+  plugin: { label: "Minecraft plugin", icon: Blocks, prefix: "Create a Minecraft plugin: " },
+  website: { label: "Website", icon: Globe, prefix: "Build a website: " },
+  app: { label: "App", icon: AppWindow, prefix: "Build a web app: " },
+} as const;
+
+function AttachmentChips() {
+  const a = usePromptInputAttachments();
+  if (a.files.length === 0) return null;
+  return (
+    <div className="flex w-full flex-wrap gap-2 px-3 pt-3">
+      {a.files.map((f) => (
+        <div key={f.id} className="relative">
+          {f.mediaType?.startsWith("image/") ? (
+            <img src={f.url} alt={f.filename ?? ""} className="size-14 rounded-lg border object-cover" />
+          ) : (
+            <div className="flex h-14 max-w-40 items-center gap-1 rounded-lg border px-2 text-xs"><FileText className="size-4 shrink-0" /><span className="truncate">{f.filename}</span></div>
+          )}
+          <button type="button" onClick={() => a.remove(f.id)} aria-label="Remove file" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-secondary text-secondary-foreground">
+            <X className="size-3" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import mark from "@/assets/vesper-mark.png";
 
@@ -91,6 +126,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
 
   const busy = status === "submitted" || status === "streaming";
   const [view, setView] = useState<"chat" | "preview">("chat");
+  const [mode, setMode] = useState<Mode>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const { project, title } = useMemo(() => {
@@ -127,9 +163,12 @@ function ChatWindow({ threadId }: { threadId: string }) {
   }
 
   function submit(msg: PromptInputMessage) {
-    const text = msg.text?.trim();
-    if (!text || busy) return;
-    sendMessage({ text });
+    const raw = msg.text?.trim() ?? "";
+    const files = msg.files ?? [];
+    if ((!raw && files.length === 0) || busy) return;
+    const text = (mode ? MODES[mode].prefix : "") + (raw || "Look at the attached file.");
+    sendMessage(files.length ? { text, files } : { text });
+    setMode(null);
   }
 
   const lastIsUser = messages[messages.length - 1]?.role === "user";
