@@ -121,26 +121,21 @@ export const Route = createFileRoute("/api/chat")({
             originalMessages: messages,
             generateId: () => crypto.randomUUID(),
             execute: async ({ writer }) => {
-              const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+              const res = await fetch("https://ai.gateway.lovable.dev/v1/images/generations", {
                 method: "POST",
-                headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  model: "google/gemini-2.5-flash-image",
-                  messages: [{ role: "user", content: lastText }],
-                  modalities: ["image", "text"],
-                }),
+                headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Lovable-AIG-SDK": "fetch" },
+                body: JSON.stringify({ model: "openai/gpt-image-2.5-sunburst", prompt: lastText, n: 1, size: "1024x1024" }),
               });
               if (!res.ok) {
                 if (res.status === 402) throw new Error("402");
                 if (res.status === 429) throw new Error("429");
                 throw new Error(`image ${res.status}`);
               }
-              const j = (await res.json()) as {
-                choices?: { message?: { images?: { image_url?: { url?: string } }[] } }[];
-              };
-              const img = j.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+              const j = (await res.json()) as { data?: { b64_json?: string; url?: string }[] };
+              const d = j.data?.[0];
+              const img = d?.b64_json ? `data:image/png;base64,${d.b64_json}` : d?.url;
               if (!img) throw new Error("no image");
-              const mediaType = /^data:([^;]+);/.exec(img)?.[1] ?? "image/png";
+              const mediaType = "image/png";
               const id = crypto.randomUUID();
               writer.write({ type: "text-start", id });
               writer.write({ type: "text-delta", id, delta: "Here's your image." });
