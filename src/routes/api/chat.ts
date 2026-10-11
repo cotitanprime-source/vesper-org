@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import { convertToModelMessages, type UIMessage } from "ai";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
 import type { Database } from "@/integrations/supabase/types";
 
 const SYSTEM = `You are Vesper, an AI builder. You chat helpfully and you build things.
@@ -102,6 +102,57 @@ export const Route = createFileRoute("/api/chat")({
             if (t) patch.title = t.length > 60 ? `${t.slice(0, 57)}…` : t;
           }
           await supabase.from("threads").update(patch).eq("id", threadId);
+        }
+
+        const lastText = last.role === "user" ? textOf(last) : "";
+        const wantsImage =
+          /\b(image|img|photo|picture|pic|logo|wallpaper|poster|drawing|draw|tasveer|tasvir)\b/i.test(lastText) &&
+          !/\b(website|site|web\s?app|app|game|plugin|html|minecraft|page)\b/i.test(lastText);
+
+        if (wantsImage) {
+          const saveAssistant = async (m: UIMessage) => {
+            const { error } = await supabase.from("messages").upsert(
+              { thread_id: threadId, user_id: userId, message_id: m.id, role: "assistant", parts: m.parts as never },
+              { onConflict: "thread_id,message_id" },
+            );
+            if (error) console.error("save assistant message", error);
+          };
+          const stream = createUIMessageStream({
+            originalMessages: messages,
+            generateId: () => crypto.randomUUID(),
+            execute: async ({ writer }) => {
+              const res = await fetch("https://ai.gateway.lovable.dev/v1/images/generations", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Lovable-AIG-SDK": "fetch" },
+                body: JSON.stringify({ model: "openai/gpt-image-2.5-sunburst", prompt: lastText, n: 1, size: "1024x1024" }),
+              });
+              if (!res.ok) {
+                if (res.status === 402) throw new Error("402");
+                if (res.status === 429) throw new Error("429");
+                throw new Error(`image ${res.status}`);
+              }
+              const j = (await res.json()) as { data?: { b64_json?: string; url?: string }[] };
+              const d = j.data?.[0];
+              const img = d?.b64_json ? `data:image/png;base64,${d.b64_json}` : d?.url;
+              if (!img) throw new Error("no image");
+              const mediaType = "image/png";
+              const id = crypto.randomUUID();
+              writer.write({ type: "text-start", id });
+              writer.write({ type: "text-delta", id, delta: "Here's your image." });
+              writer.write({ type: "text-end", id });
+              writer.write({ type: "file", url: img, mediaType });
+            },
+            onError: (err) => {
+              const msg = String((err as { message?: string })?.message ?? "");
+              if (msg.includes("402")) return "AI credits are used up. Please add credits to keep chatting.";
+              if (msg.includes("429")) return "Too many requests right now. Please wait a moment and try again.";
+              return "Vesper couldn't create that image. Please try again.";
+            },
+            onFinish: async ({ responseMessage }) => {
+              if (responseMessage?.parts.some((p) => p.type === "file")) await saveAssistant(responseMessage);
+            },
+          });
+          return createUIMessageStreamResponse({ stream });
         }
 
         const { createResponsesCall } = await import("@/lib/ai/responses.server");
