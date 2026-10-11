@@ -204,6 +204,12 @@ function ChatWindow({ threadId }: { threadId: string }) {
                       ) : (
                         <p key={i} className="whitespace-pre-wrap">{p.text}</p>
                       );
+                    if (p.type === "file" && p.mediaType.startsWith("image/"))
+                      return (
+                        <a key={i} href={p.url} target="_blank" rel="noreferrer" download="vesper-image.png" className="block">
+                          <img src={p.url} alt="Generated image" className="mt-2 w-56 max-w-full rounded-xl border object-cover" loading="lazy" />
+                        </a>
+                      );
                     if (p.type === "reasoning" && p.text)
                       return (
                         <Reasoning key={i} isStreaming={status === "streaming" && i === m.parts.length - 1}>
@@ -219,7 +225,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
           )}
           {busy && lastIsUser && (
             <div className="text-sm text-muted-foreground">
-              <Shimmer>Thinking…</Shimmer>
+              <Shimmer>Working on it…</Shimmer>
             </div>
           )}
         </ConversationContent>
