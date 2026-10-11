@@ -22,8 +22,43 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
+  PromptInputActionMenu,
+  PromptInputActionMenuTrigger,
+  PromptInputActionMenuContent,
+  PromptInputActionMenuItem,
+  PromptInputActionAddAttachments,
+  usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
+import { Blocks, Globe, AppWindow, X, FileText } from "lucide-react";
+
+type Mode = "plugin" | "website" | "app" | null;
+const MODES = {
+  plugin: { label: "Minecraft plugin", icon: Blocks, prefix: "Create a Minecraft plugin: " },
+  website: { label: "Website", icon: Globe, prefix: "Build a website: " },
+  app: { label: "App", icon: AppWindow, prefix: "Build a web app: " },
+} as const;
+
+function AttachmentChips() {
+  const a = usePromptInputAttachments();
+  if (a.files.length === 0) return null;
+  return (
+    <div className="flex w-full flex-wrap gap-2 px-3 pt-3">
+      {a.files.map((f) => (
+        <div key={f.id} className="relative">
+          {f.mediaType?.startsWith("image/") ? (
+            <img src={f.url} alt={f.filename ?? ""} className="size-14 rounded-lg border object-cover" />
+          ) : (
+            <div className="flex h-14 max-w-40 items-center gap-1 rounded-lg border px-2 text-xs"><FileText className="size-4 shrink-0" /><span className="truncate">{f.filename}</span></div>
+          )}
+          <button type="button" onClick={() => a.remove(f.id)} aria-label="Remove file" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-secondary text-secondary-foreground">
+            <X className="size-3" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import mark from "@/assets/vesper-mark.png";
 
@@ -91,6 +126,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
 
   const busy = status === "submitted" || status === "streaming";
   const [view, setView] = useState<"chat" | "preview">("chat");
+  const [mode, setMode] = useState<Mode>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const { project, title } = useMemo(() => {
@@ -127,9 +163,12 @@ function ChatWindow({ threadId }: { threadId: string }) {
   }
 
   function submit(msg: PromptInputMessage) {
-    const text = msg.text?.trim();
-    if (!text || busy) return;
-    sendMessage({ text });
+    const raw = msg.text?.trim() ?? "";
+    const files = msg.files ?? [];
+    if ((!raw && files.length === 0) || busy) return;
+    const text = (mode ? MODES[mode].prefix : "") + (raw || "Look at the attached file.");
+    sendMessage(files.length ? { text, files } : { text });
+    setMode(null);
   }
 
   const lastIsUser = messages[messages.length - 1]?.role === "user";
@@ -233,9 +272,43 @@ function ChatWindow({ threadId }: { threadId: string }) {
       </Conversation>
 
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">
-        <PromptInput onSubmit={submit} className="rounded-2xl bg-card">
-          <PromptInputTextarea ref={textareaRef} autoFocus placeholder="Message Vesper…" />
-          <PromptInputFooter className="justify-end">
+        <PromptInput
+          onSubmit={submit}
+          className="rounded-2xl bg-card"
+          accept="image/*"
+          multiple
+          maxFiles={5}
+          maxFileSize={8 * 1024 * 1024}
+          onError={(e) => toast.error(e.message)}
+        >
+          <AttachmentChips />
+          <PromptInputTextarea
+            ref={textareaRef}
+            autoFocus
+            placeholder={mode ? `Describe your ${MODES[mode].label.toLowerCase()}…` : "Message Vesper…"}
+          />
+          <PromptInputFooter className="justify-between">
+            <div className="flex items-center gap-1">
+              <PromptInputActionMenu>
+                <PromptInputActionMenuTrigger aria-label="More options" />
+                <PromptInputActionMenuContent>
+                  <PromptInputActionAddAttachments label="Upload files" />
+                  {(Object.keys(MODES) as (keyof typeof MODES)[]).map((k) => {
+                    const M = MODES[k];
+                    return (
+                      <PromptInputActionMenuItem key={k} onSelect={() => { setMode(k); textareaRef.current?.focus(); }}>
+                        <M.icon className="mr-2 size-4" /> {M.label}
+                      </PromptInputActionMenuItem>
+                    );
+                  })}
+                </PromptInputActionMenuContent>
+              </PromptInputActionMenu>
+              {mode && (
+                <button type="button" onClick={() => setMode(null)} className="flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-xs text-primary">
+                  {MODES[mode].label} <X className="size-3" />
+                </button>
+              )}
+            </div>
             <PromptInputSubmit status={status} onStop={stop} />
           </PromptInputFooter>
         </PromptInput>
