@@ -129,26 +129,34 @@ function ChatWindow({ threadId }: { threadId: string }) {
   const [mode, setMode] = useState<Mode>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
-  const { project, title } = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m?.role !== "assistant") continue;
+  const projects = useMemo(() => {
+    const out: { id: string; project: NonNullable<ReturnType<typeof extractProject>>; title: string }[] = [];
+    messages.forEach((m, i) => {
+      if (m.role !== "assistant") return;
       const text = m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n");
       const found = extractProject(text);
-      if (found) {
-        const prev = messages[i - 1];
-        const t = prev ? prev.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").slice(0, 80) : "";
-        return { project: found, title: t };
-      }
-    }
-    return { project: null, title: "" };
+      if (!found) return;
+      const prev = messages[i - 1];
+      const t = prev ? prev.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").slice(0, 80) : "";
+      out.push({ id: m.id, project: found, title: t });
+    });
+    return out;
   }, [messages]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const latest = projects[projects.length - 1];
+  const current = projects.find((p) => p.id === selectedId) ?? latest;
+  const project = current?.project ?? null;
+  const title = current?.title ?? "";
 
-  const lastProjectRef = useRef(project);
+  const lastIdRef = useRef<string | undefined>(latest?.id);
   useEffect(() => {
-    if (!busy && project && project !== lastProjectRef.current && lastProjectRef.current !== undefined) setView("preview");
-    if (!busy) lastProjectRef.current = project;
-  }, [busy, project]);
+    if (busy) return;
+    if (latest && latest.id !== lastIdRef.current) {
+      setSelectedId(latest.id);
+      setView("preview");
+    }
+    lastIdRef.current = latest?.id;
+  }, [busy, latest]);
 
   useEffect(() => {
     if (!busy) textareaRef.current?.focus();
@@ -228,7 +236,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
                   {m.parts.map((p, i) => {
                     if (p.type === "text")
                       return m.role === "assistant" ? (
-                        <AssistantText key={i} text={p.text} onOpen={() => setView("preview")} />
+                        <AssistantText key={i} text={p.text} onOpen={() => { setSelectedId(m.id); setView("preview"); }} />
                       ) : (
                         <p key={i} className="whitespace-pre-wrap">{p.text}</p>
                       );
@@ -308,8 +316,24 @@ function ChatWindow({ threadId }: { threadId: string }) {
         <p className="mt-2 text-center text-xs text-muted-foreground">Swipe left to see your project.</p>
       </div>
           </div>
-          <div className="h-full w-1/2 min-w-0">
-            <ProjectPanel project={project} threadId={threadId} title={title} onChat={() => setView("chat")} />
+          <div className="flex h-full w-1/2 min-w-0 flex-col">
+            {projects.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto border-b px-2 py-1.5">
+                {projects.map((p, n) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedId(p.id)}
+                    className={`max-w-48 shrink-0 truncate rounded-full border px-3 py-1 text-xs ${p.id === current?.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  >
+                    {n + 1}. {p.title || "Project"}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
+              <ProjectPanel key={current?.id ?? "none"} project={project} threadId={threadId} title={title} onChat={() => setView("chat")} />
+            </div>
           </div>
         </div>
       </div>
