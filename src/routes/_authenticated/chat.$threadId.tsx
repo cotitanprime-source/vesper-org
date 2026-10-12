@@ -85,7 +85,7 @@ function ThreadPage() {
   return <ChatWindow key={threadId} threadId={threadId} />;
 }
 
-const SUGGESTIONS = ["Build a landing page for my bakery", "Make a snake game", "Create a Minecraft plugin that gives a diamond on join"];
+import { CreateCards, ImageStage, isImageRequest } from "@/components/PremiumCreate";
 
 function ChatWindow({ threadId }: { threadId: string }) {
   const qc = useQueryClient();
@@ -213,18 +213,7 @@ function ChatWindow({ threadId }: { threadId: string }) {
             <ConversationEmptyState>
               <img src={mark} alt="" width={96} height={96} className="star-glow size-20" />
               <h2 className="font-display mt-4 text-4xl text-foreground">What's on your mind?</h2>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => sendMessage({ text: s })}
-                    className="rounded-full border px-4 py-2 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+              <CreateCards onPick={(s) => sendMessage({ text: s })} />
             </ConversationEmptyState>
           ) : (
             messages.map((m) => (
@@ -263,9 +252,13 @@ function ChatWindow({ threadId }: { threadId: string }) {
             ))
           )}
           {busy && lastIsUser && (
-            <div className="text-sm text-muted-foreground">
-              <Shimmer>Working on it…</Shimmer>
-            </div>
+            isImageRequest(messages[messages.length - 1]!.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ")) ? (
+              <ImageStage />
+            ) : (
+              <div className="text-sm text-muted-foreground">
+                <Shimmer>Working on it…</Shimmer>
+              </div>
+            )
           )}
         </ConversationContent>
         <ConversationScrollButton />
