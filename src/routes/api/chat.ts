@@ -171,8 +171,9 @@ export const Route = createFileRoute("/api/chat")({
           generateMessageId: () => crypto.randomUUID(),
           onError: (err) => {
             console.error("chat stream error", err);
-            const msg = String((err as { message?: string })?.message ?? "");
-            if (msg.includes("402")) return "AI credits are used up. Please add credits to keep chatting.";
+            const e = err as { message?: string; statusCode?: number };
+            const msg = `${e?.statusCode ?? ""} ${e?.message ?? ""}`;
+            if (msg.includes("402") || /credits/i.test(msg)) return "AI credits are used up. Please add credits to keep chatting.";
             if (msg.includes("429")) return "Too many requests right now. Please wait a moment and try again.";
             return "Vesper couldn't answer just now. Please try again.";
           },
