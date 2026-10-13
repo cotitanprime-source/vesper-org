@@ -313,7 +313,9 @@ function ChatWindow({ threadId }: { threadId: string }) {
             <PromptInputSubmit status={status} onStop={stop} />
           </PromptInputFooter>
         </PromptInput>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Swipe left to see your project.</p>
+        <p className="mt-2 text-center text-xs text-muted-foreground">
+          <CreditsLeft refresh={status} /> · Swipe left to see your project.
+        </p>
       </div>
           </div>
           <div className="flex h-full w-1/2 min-w-0 flex-col">
@@ -339,6 +341,21 @@ function ChatWindow({ threadId }: { threadId: string }) {
       </div>
     </div>
   );
+}
+
+function CreditsLeft({ refresh }: { refresh: string }) {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const day = new Date().toISOString().slice(0, 10);
+    supabase
+      .from("credit_usage")
+      .select("used")
+      .eq("day", day)
+      .maybeSingle()
+      .then(({ data }) => setLeft(20 - (data?.used ?? 0)));
+  }, [refresh]);
+  if (left === null) return null;
+  return <span>{Math.max(0, left)}/20 credits today</span>;
 }
 
 function AssistantText({ text, onOpen }: { text: string; onOpen: () => void }) {

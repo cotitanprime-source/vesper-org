@@ -104,6 +104,13 @@ export const Route = createFileRoute("/api/chat")({
           await supabase.from("threads").update(patch).eq("id", threadId);
         }
 
+        if (last.role === "user") {
+          const { data: left, error: cErr } = await supabase.rpc("use_credit");
+          if (cErr) return json(500, "Could not check your credits.");
+          if ((left ?? -1) < 0)
+            return json(402, "Your 20 daily credits are used up. They refresh at midnight UTC (5:30 AM India time).");
+        }
+
         const lastText = last.role === "user" ? textOf(last) : "";
         const wantsImage =
           /\b(image|img|photo|picture|pic|logo|wallpaper|poster|drawing|draw|tasveer|tasvir)\b/i.test(lastText) &&
