@@ -15,6 +15,13 @@
       "when": 1791531739816,
       "tag": "0001_create_published_sites",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791900836400,
+      "tag": "0002_daily_credits",
+      "breakpoints": true
     }
   ]
 }
