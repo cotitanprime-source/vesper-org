@@ -133,6 +133,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_published_site_html: { Args: { p_slug: string }; Returns: string }
       use_credit: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {

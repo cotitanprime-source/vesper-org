@@ -20,9 +20,9 @@ export const Route = createFileRoute("/site/$slug")({
             },
           },
         });
-        const { data } = await sb.from("published_sites").select("html").eq("slug", params.slug).maybeSingle();
-        if (!data) return new Response("Site not found", { status: 404, headers: { "content-type": "text/plain" } });
-        return new Response(data.html, { headers: { "content-type": "text/html; charset=utf-8" } });
+        const { data, error } = await sb.rpc("get_published_site_html", { p_slug: params.slug });
+        if (error || !data) return new Response("Site not found", { status: 404, headers: { "content-type": "text/plain" } });
+        return new Response(data, { headers: { "content-type": "text/html; charset=utf-8" } });
       },
     },
   },

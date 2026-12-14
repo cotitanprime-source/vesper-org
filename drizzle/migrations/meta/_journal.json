@@ -29,6 +29,13 @@
       "when": 1796950951853,
       "tag": "0003_private_chat_attachment_access",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797260476801,
+      "tag": "0004_scope_published_site_reads",
+      "breakpoints": true
     }
   ]
 }
